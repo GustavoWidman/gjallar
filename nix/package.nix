@@ -73,6 +73,10 @@ let
     cargoTestExtraArgs = "--all-features";
     __darwinAllowLocalNetworking = true;
   };
+
+  # the files `cargo package` may put in the crate. anything else, such as the
+  # readme's pictures, fails the check
+  packaged = ''^(\.cargo_vcs_info\.json|Cargo\.(toml|toml\.orig|lock)|LICENSE|readme\.md|(src|examples|tests)/.*\.rs)$'';
 in
 craneLib.buildPackage (
   checkArgs
@@ -107,6 +111,30 @@ craneLib.buildPackage (
         }
       );
       fmt = craneLib.cargoFmt { inherit (args) src; };
+      package = craneLib.mkCargoDerivation (
+        checkArgs
+        // {
+          pname = "gjallar-package";
+          src = lib.fileset.toSource {
+            inherit root;
+            fileset = lib.fileset.unions [
+              sources
+              ../LICENSE
+              ../readme.md
+            ];
+          };
+          buildPhaseCargoCommand = ''
+            cargo package --locked --offline --list > files
+            if grep -Ev '${packaged}' files; then
+              echo "cargo package includes files outside the crate" >&2
+              exit 1
+            fi
+            cargo package --locked --offline
+          '';
+          doInstallCargoArtifacts = false;
+          installPhaseCommand = "install -D files $out/files";
+        }
+      );
     };
 
     meta = {
