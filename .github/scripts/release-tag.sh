@@ -1,39 +1,35 @@
 #!/usr/bin/env bash
 # Tags and releases the version in Cargo.toml at the exact commit the release workflow
-# validated and published to crates.io. Never moves or overwrites an existing release tag.
+# checked and published to crates.io. Never moves or overwrites an existing release tag.
 set -euo pipefail
 
-: "${RELEASE_SHA:?set RELEASE_SHA to the validated commit}"
+: "${RELEASE_SHA:?set RELEASE_SHA to the checked commit}"
 if [[ "$(git rev-parse HEAD)" != "$RELEASE_SHA" ]]; then
-  echo "Checkout does not match validated RELEASE_SHA" >&2
+  echo "Checkout does not match RELEASE_SHA" >&2
   exit 1
 fi
 VERSION=$(python3 .github/scripts/version.py current)
 TAG="v$VERSION"
 
 git fetch origin --tags
-TAG_EXISTS=false
+TAG_SHA=
 if git show-ref --verify --quiet "refs/tags/$TAG"; then
-  TAG_EXISTS=true
   TAG_SHA=$(git rev-parse "$TAG^{commit}")
-  if ! git merge-base --is-ancestor "$TAG_SHA" "$RELEASE_SHA"; then
-    echo "Existing $TAG is not an ancestor of the validated commit" >&2
-    exit 1
-  fi
 fi
 
-# A failed API request must not pass for a missing release. Listing every page also
-# finds drafts, and lets a run whose tag push succeeded finish the release.
+# A failed API request must not pass for a missing release. Listing every page also finds
+# drafts. The release exists when a push with the same version released first.
 RELEASES=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100')
 if jq -es --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' <<<"$RELEASES" >/dev/null; then
-  if [[ "$TAG_EXISTS" != true ]]; then
+  if [[ -z "$TAG_SHA" ]]; then
     echo "Release $TAG exists without its tag; refusing to recreate it" >&2
     exit 1
   fi
   echo "Release $TAG already exists; nothing to do."
   exit 0
 fi
-if [[ "$TAG_EXISTS" == true && "$TAG_SHA" != "$RELEASE_SHA" ]]; then
+# A run whose tag push succeeded can be rerun to finish the release.
+if [[ -n "$TAG_SHA" && "$TAG_SHA" != "$RELEASE_SHA" ]]; then
   echo "Missing release for $TAG: rerun the release at $TAG_SHA, not $RELEASE_SHA" >&2
   exit 1
 fi
@@ -48,7 +44,7 @@ trap 'rm -f "$NOTES_FILE"' EXIT
   git log --reverse --format='- %s (%h)' "$RANGE" --
 } >"$NOTES_FILE"
 
-if [[ "$TAG_EXISTS" != true ]]; then
+if [[ -z "$TAG_SHA" ]]; then
   git config user.name "github-actions[bot]"
   git config user.email "github-actions[bot]@users.noreply.github.com"
   git tag -a "$TAG" "$RELEASE_SHA" -m "gjallar $TAG"
