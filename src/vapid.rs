@@ -76,7 +76,11 @@ impl VapidKey {
     ///
     /// [`Error::InvalidKey`] if the text is neither, or holds a key on another curve.
     pub fn from_pem(pem: &str) -> Result<Self, Error> {
-        let pem = pem.trim();
+        // Without `-noout`, openssl names the curve in a block of its own before the key.
+        let pem = pem
+            .split_once("-----END EC PARAMETERS-----")
+            .map_or(pem, |(_, key)| key)
+            .trim();
         let secret = SecretKey::from_sec1_pem(pem)
             .or_else(|_| SecretKey::from_pkcs8_pem(pem))
             .map_err(|_| Error::InvalidKey("VAPID key"))?;
@@ -391,6 +395,12 @@ mod tests {
         let secret = SecretKey::from_slice(&key.signing.to_bytes()).unwrap();
         let sec1 = secret.to_sec1_pem(Default::default()).unwrap();
         assert_eq!(sec1.parse::<VapidKey>().unwrap(), key);
+        // `openssl ecparam -genkey` names the curve in a block of its own first
+        let parameters =
+            "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n";
+        let ecparam = format!("{parameters}{}", *sec1);
+        assert_eq!(ecparam.parse::<VapidKey>().unwrap(), key);
+        assert!(parameters.parse::<VapidKey>().is_err());
         use p256::pkcs8::EncodePrivateKey;
         let pkcs8 = secret.to_pkcs8_pem(Default::default()).unwrap();
         assert_eq!(VapidKey::from_pem(&pkcs8).unwrap(), key);
