@@ -211,8 +211,11 @@ impl Signer {
         // A poisoned lock only means another thread panicked mid-insert; the map
         // itself is still a valid cache.
         let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        // A token signed while the clock ran ahead can expire later than a push service
+        // allows once the clock is set right.
         if let Some(token) = tokens.get(audience)
             && now + renew_before < token.expires
+            && token.expires <= now + MAX_VALIDITY.as_secs()
         {
             return token.authorization.clone();
         }
@@ -320,6 +323,19 @@ mod tests {
         assert_ne!(renewed, first);
         let (_, claims, _) = verify(&renewed);
         assert_eq!(claims["exp"], 23 * 3600);
+    }
+
+    #[test]
+    fn replaces_a_token_signed_while_the_clock_ran_ahead() {
+        let signer = Signer::new(VapidKey::generate().unwrap(), "https://example.com").unwrap();
+        let audience = "https://push.example.com";
+        let ahead = signer.authorization(audience, at(30 * 24 * 3600));
+        let corrected = signer.authorization(audience, at(3600));
+        assert_ne!(corrected, ahead);
+        let (_, claims, _) = verify(&corrected);
+        assert_eq!(claims["exp"], 13 * 3600);
+        // a small step back leaves the token within the day a push service allows
+        assert_eq!(signer.authorization(audience, at(3540)), corrected);
     }
 
     #[test]
