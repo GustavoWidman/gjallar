@@ -43,6 +43,8 @@ pub struct Client {
 
 /// The wait before retrying a request that failed without saying when to retry.
 const RETRY_WAIT: Duration = Duration::from_secs(1);
+/// The longest deadline, a century: an `Instant` that far ahead still fits its type.
+const MAX_DEADLINE: Duration = Duration::from_secs(100 * 365 * 24 * 3600);
 /// The most of an answer's body read, for a refusal's reason.
 const MAX_BODY: u64 = 64 * 1024;
 
@@ -81,7 +83,7 @@ impl Client {
     /// [`Error::Deadline`], and a retry that would end after it is not made.
     #[must_use]
     pub fn deadline(mut self, deadline: Duration) -> Self {
-        self.deadline = deadline;
+        self.deadline = deadline.min(MAX_DEADLINE);
         self
     }
 
@@ -184,7 +186,11 @@ impl Client {
                 _ => return result,
             };
             last = result;
-            if attempt == self.retries || Instant::now() + wait >= deadline {
+            // The push service picks the wait, so it may be too long for an `Instant`.
+            let in_time = Instant::now()
+                .checked_add(wait)
+                .is_some_and(|retry| retry < deadline);
+            if attempt == self.retries || !in_time {
                 break;
             }
             thread::sleep(wait);

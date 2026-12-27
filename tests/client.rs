@@ -23,7 +23,8 @@ struct Received {
 }
 
 /// A push service that answers by path: `/ok` 201, `/gone` 410, `/busy` 429 the first
-/// time and 201 after, `/refused` 403 with Apple's reason, `/slow` never in time.
+/// time and 201 after, `/never` 429 with the longest `Retry-After` there is, `/refused`
+/// 403 with Apple's reason, `/slow` never in time.
 struct FakePushService {
     origin: String,
     received: Arc<Mutex<Vec<Received>>>,
@@ -87,6 +88,11 @@ fn answer(stream: TcpStream, log: &Mutex<Vec<Received>>) {
         "/gone" => ("410 Gone", "", ""),
         "/busy" if !seen_before => ("429 Too Many Requests", "Retry-After: 1\r\n", ""),
         "/busy" => ("201 Created", "", ""),
+        "/never" => (
+            "429 Too Many Requests",
+            "Retry-After: 18446744073709551615\r\n",
+            "",
+        ),
         "/refused" => (
             "403 Forbidden",
             "Content-Type: application/json\r\n",
@@ -202,6 +208,47 @@ fn reports_retry_later_when_retries_run_out() {
             after: Some(Duration::from_secs(1)),
         }
     );
+}
+
+#[test]
+fn survives_an_endless_retry_after() {
+    let service = FakePushService::start();
+    let client =
+        Client::new(WebPush::new(VapidKey::generate().unwrap(), "https://example.com").unwrap());
+    let never = browser(&service, "/never");
+    let ok = browser(&service, "/ok");
+    let outcomes: Vec<Outcome> = client
+        .send_all(
+            [&never.subscription, &ok.subscription],
+            &Message::new("x").unwrap(),
+        )
+        .into_iter()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            Outcome::RetryLater {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                after: Some(Duration::from_secs(u64::MAX)),
+            },
+            Outcome::Delivered,
+        ]
+    );
+}
+
+#[test]
+fn takes_any_deadline() {
+    let service = FakePushService::start();
+    let client =
+        Client::new(WebPush::new(VapidKey::generate().unwrap(), "https://example.com").unwrap())
+            .timeout(Duration::MAX)
+            .deadline(Duration::MAX);
+    let ok = browser(&service, "/ok");
+    let outcome = client
+        .send(&ok.subscription, &Message::new("x").unwrap())
+        .unwrap();
+    assert_eq!(outcome, Outcome::Delivered);
 }
 
 #[test]
