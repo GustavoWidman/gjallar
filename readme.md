@@ -1,5 +1,10 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/GustavoWidman/gjallar/main/docs/img/horn-dark.webp">
+  <img src="docs/img/horn-light.webp" width="880" alt="a carved horn with metal bands, drawn in characters. rings of sound leave its mouth">
+</picture>
+
 # gjallar
 
 web push notifications from a rust server.
