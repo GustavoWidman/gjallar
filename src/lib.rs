@@ -8,7 +8,8 @@
 //! - **RFC 8292** VAPID: ES256 tokens for the push service's origin, reused per
 //!   origin until an hour before they expire.
 //! - **RFC 8030** delivery options: `TTL`, `Urgency` and `Topic`.
-//! - **Declarative Web Push** payloads, which Safari shows with no service worker code.
+//! - **Declarative Web Push** payloads, which Safari and Firefox show with no service
+//!   worker code.
 //!
 //! The core builds an [`http::Request`] and classifies an answer into an [`Outcome`],
 //! so it works with any HTTP client, async or not. The `client` feature adds a

@@ -5,11 +5,11 @@ use serde::Serialize;
 /// A Declarative Web Push message, as the W3C Push API defines it:
 /// `{"web_push": 8030, "notification": {…}}`.
 ///
-/// A browser that supports it (Safari 18.4 and later on iOS and iPadOS, 18.5 on macOS)
-/// shows the notification itself and opens its `navigate` URL on a tap, with no
-/// service worker code, so the notification still shows when the service worker is
-/// stale or gone. Other browsers hand the same JSON to the service worker's `push`
-/// event, which shows it with `showNotification`.
+/// A browser that supports it (Safari 18.4 and later on iOS and iPadOS, 18.5 on macOS,
+/// and Firefox 162) shows the notification itself and opens its `navigate` URL on a
+/// tap, with no service worker code, so the notification still shows when the service
+/// worker is stale or gone. Other browsers hand the same JSON to the service worker's
+/// `push` event, which shows it with `showNotification`.
 ///
 /// Most messages need only a [`Notification`], which converts into this; build a
 /// `Declarative` directly to set [`mutable`](Self::mutable).
