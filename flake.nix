@@ -6,6 +6,11 @@
     crane.url = "github:ipetkov/crane";
     flake-parts.url = "github:hercules-ci/flake-parts";
     devshell.url = "github:numtide/devshell";
+    # rust releases by version number, for the tests on the oldest one supported
+    fenix = {
+      url = "github:nix-community/fenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -27,12 +32,26 @@
       ];
 
       perSystem =
-        { pkgs, ... }:
+        {
+          pkgs,
+          lib,
+          inputs',
+          ...
+        }:
         let
           # nixpkgs' stable rust, which cache.nixos.org serves ready to run, for
           # builds, checks and the devshell alike
           craneLib = crane.mkLib pkgs;
-          gjallar = pkgs.callPackage ./nix/package.nix { inherit craneLib; };
+          # raising rust-version in Cargo.toml needs the new channel's hash here
+          msrv =
+            (inputs'.fenix.packages.toolchainOf {
+              channel = "${(lib.importTOML ./Cargo.toml).package.rust-version}.0";
+              sha256 = "sha256-+9FmLhAOezBZCOziO0Qct1NOrfpjNsXxc/8I0c7BdKE=";
+            }).minimalToolchain;
+          gjallar = pkgs.callPackage ./nix/package.nix {
+            inherit craneLib;
+            craneLibMsrv = craneLib.overrideToolchain msrv;
+          };
         in
         {
           packages.default = gjallar;

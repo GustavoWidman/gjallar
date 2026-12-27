@@ -1,6 +1,7 @@
 {
   lib,
   craneLib,
+  craneLibMsrv,
 }:
 let
   root = ../.;
@@ -38,36 +39,39 @@ let
   # its name, version and vendored sources are given, so crane never reads
   # this generated source while evaluating. every feature is built, so the
   # checks with and without the client share it
-  cargoArtifacts = craneLib.buildDepsOnly (
-    removeAttrs args [ "src" ]
-    // {
-      inherit cargoVendorDir;
-      pname = "gjallar";
-      version = "0.0.0";
-      cargoExtraArgs = "--locked --all-features";
-      dummySrc = craneLib.mkDummySrc (
-        args
-        // {
-          src = lib.fileset.toSource {
-            inherit root;
-            fileset = lib.fileset.difference sources ../Cargo.lock;
-          };
-          cargoLock = unversionedLock;
-          cleanCargoTomlFilter =
-            path:
-            craneLib.filters.cargoTomlDefault path
-            &&
-              path != [
-                "package"
-                "version"
-              ];
-        }
-      );
-    }
-  );
+  depsArgs = removeAttrs args [ "src" ] // {
+    inherit cargoVendorDir;
+    pname = "gjallar";
+    version = "0.0.0";
+    cargoExtraArgs = "--locked --all-features";
+    dummySrc = craneLib.mkDummySrc (
+      args
+      // {
+        src = lib.fileset.toSource {
+          inherit root;
+          fileset = lib.fileset.difference sources ../Cargo.lock;
+        };
+        cargoLock = unversionedLock;
+        cleanCargoTomlFilter =
+          path:
+          craneLib.filters.cargoTomlDefault path
+          &&
+            path != [
+              "package"
+              "version"
+            ];
+      }
+    );
+  };
 
   checkArgs = args // {
-    inherit cargoArtifacts;
+    cargoArtifacts = craneLib.buildDepsOnly depsArgs;
+  };
+
+  # the client's tests talk to a fake push service on loopback
+  testClientArgs = checkArgs // {
+    cargoTestExtraArgs = "--all-features";
+    __darwinAllowLocalNetworking = true;
   };
 in
 craneLib.buildPackage (
@@ -80,12 +84,13 @@ craneLib.buildPackage (
 
     passthru.checks = {
       test = craneLib.cargoTest checkArgs;
-      # the client's tests talk to a fake push service on loopback
-      test-client = craneLib.cargoTest (
-        checkArgs
+      test-client = craneLib.cargoTest testClientArgs;
+      # the oldest compiler Cargo.toml's rust-version names
+      test-msrv = craneLibMsrv.cargoTest (
+        testClientArgs
         // {
-          cargoTestExtraArgs = "--all-features";
-          __darwinAllowLocalNetworking = true;
+          pname = "gjallar-msrv";
+          cargoArtifacts = craneLibMsrv.buildDepsOnly (depsArgs // { pname = "gjallar-msrv"; });
         }
       );
       clippy = craneLib.cargoClippy (
