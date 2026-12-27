@@ -71,8 +71,8 @@ impl Message {
     }
 
     /// A Declarative Web Push message, which a browser that supports it (Safari 18.4
-    /// and later) shows by itself, with no service worker code. Other browsers deliver
-    /// the same JSON to the service worker's `push` event.
+    /// and Firefox 162, and later) shows by itself, with no service worker code. Other
+    /// browsers deliver the same JSON to the service worker's `push` event.
     ///
     /// # Errors
     ///
