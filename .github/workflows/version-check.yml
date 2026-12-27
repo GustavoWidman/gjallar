@@ -1,5 +1,7 @@
 name: version-check
 
+# A pull request raises the version, which the release workflow publishes once it merges, or
+# carries the label no-release.
 on:
   pull_request:
     branches: [main]
