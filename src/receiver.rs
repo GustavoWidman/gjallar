@@ -1,7 +1,6 @@
 use std::fmt;
 
 use p256::SecretKey;
-use p256::elliptic_curve::Generate;
 
 use crate::{Error, Subscription, ece};
 
@@ -34,7 +33,7 @@ impl Receiver {
     ///
     /// [`Error::Random`] if the system's random number generator fails.
     pub fn generate() -> Result<Self, Error> {
-        let secret = SecretKey::try_generate().map_err(|_| Error::Random)?;
+        let secret = ece::secret_key()?;
         let mut auth = [0; 16];
         getrandom::fill(&mut auth).map_err(|_| Error::Random)?;
         Ok(Self { secret, auth })

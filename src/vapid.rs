@@ -7,11 +7,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use p256::SecretKey;
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{Signature, SigningKey};
-use p256::elliptic_curve::Generate;
 use p256::pkcs8::DecodePrivateKey;
 use serde::Serialize;
 
-use crate::{Error, base64url};
+use crate::{Error, base64url, ece};
 
 /// The application server's VAPID key pair (RFC 8292), a P-256 key that identifies
 /// the server to push services.
@@ -50,7 +49,7 @@ impl VapidKey {
     ///
     /// [`Error::Random`] if the random number generator fails.
     pub fn generate() -> Result<Self, Error> {
-        let secret = SecretKey::try_generate().map_err(|_| Error::Random)?;
+        let secret = ece::secret_key()?;
         Ok(Self::from_secret(&secret))
     }
 

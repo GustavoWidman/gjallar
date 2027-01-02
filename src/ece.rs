@@ -5,7 +5,6 @@
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes128Gcm, Nonce};
 use hkdf::Hkdf;
-use p256::elliptic_curve::Generate;
 use p256::{PublicKey, SecretKey};
 use sha2::Sha256;
 
@@ -21,13 +20,25 @@ const TAG_SIZE: usize = 16;
 /// the padding delimiter and the AEAD tag (RFC 8291 §4).
 pub const MAX_PAYLOAD: usize = RECORD_SIZE as usize - HEADER_SIZE - 1 - TAG_SIZE;
 
+/// A private key from the operating system's random number generator.
+pub(crate) fn secret_key() -> Result<SecretKey, Error> {
+    loop {
+        let mut scalar = [0; 32];
+        getrandom::fill(&mut scalar).map_err(|_| Error::Random)?;
+        // about one draw in 2^32 is not below the order of the curve
+        if let Ok(key) = SecretKey::from_slice(&scalar) {
+            return Ok(key);
+        }
+    }
+}
+
 /// Encrypts with a fresh sender key and salt.
 pub(crate) fn encrypt(
     plaintext: &[u8],
     ua_public: &PublicKey,
     auth: &[u8; 16],
 ) -> Result<Vec<u8>, Error> {
-    let sender = SecretKey::try_generate().map_err(|_| Error::Random)?;
+    let sender = secret_key()?;
     let mut salt = [0; 16];
     getrandom::fill(&mut salt).map_err(|_| Error::Random)?;
     encrypt_with(plaintext, ua_public, auth, &sender, salt)
@@ -203,7 +214,7 @@ mod tests {
 
     #[test]
     fn round_trips_with_fresh_keys() {
-        let ua = SecretKey::try_generate().unwrap();
+        let ua = secret_key().unwrap();
         let auth = [7; 16];
         for size in [0, 1, 100, MAX_PAYLOAD] {
             let plaintext = vec![0xab; size];
@@ -217,7 +228,7 @@ mod tests {
 
     #[test]
     fn refuses_a_payload_over_one_record() {
-        let ua = SecretKey::try_generate().unwrap();
+        let ua = secret_key().unwrap();
         let error = encrypt(&[0; MAX_PAYLOAD + 1], &ua.public_key(), &[0; 16]).unwrap_err();
         assert!(matches!(error, Error::PayloadTooLarge { size } if size == MAX_PAYLOAD + 1));
     }
@@ -233,6 +244,6 @@ mod tests {
         *flipped.last_mut().unwrap() ^= 1;
         assert!(decrypt(&flipped, &ua, &auth()).is_err());
         assert!(decrypt(&body, &ua, &[0; 16]).is_err());
-        assert!(decrypt(&body, &SecretKey::try_generate().unwrap(), &auth()).is_err());
+        assert!(decrypt(&body, &secret_key().unwrap(), &auth()).is_err());
     }
 }
